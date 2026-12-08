@@ -109,15 +109,18 @@ jobs:
                   print(f"skip {folder}: needs manifest.json, icon.png, README.md")
                   continue
               raw_manifest = (src / "manifest.json").read_text(encoding="utf-8")
+              meta = json.loads(raw_manifest)
+              name, ver = meta["name"], meta["version_number"]
               status, resp = call("/api/experimental/submission/validate/manifest-v1/",
                                   json.dumps({"namespace": NS,
                                               "manifest_data": base64.b64encode(raw_manifest.encode()).decode()}).encode(),
                                   {"Content-Type": "application/json"}, "POST")
               if status != 200 or not json.loads(resp).get("success"):
-                  print(f"skip {folder}: invalid manifest.json ({status} {resp[:300]!r})")
+                  if dup(status, resp):
+                      print(f"skip {name} {ver}: version already on Thunderstore")
+                  else:
+                      print(f"skip {folder}: invalid manifest.json ({status} {resp[:300]!r})")
                   continue
-              meta = json.loads(raw_manifest)
-              name, ver = meta["name"], meta["version_number"]
 
               status, _ = call(f"/api/experimental/package/{NS}/{name}/{ver}/")
               if status == 200:
@@ -125,10 +128,15 @@ jobs:
                   continue
 
               boundary = uuid.uuid4().hex
+              meta_part = json.dumps({"author_name": NS, "communities": [COMMUNITY],
+                                      "has_nsfw_content": False})
               body = b"".join([
                   f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{zpath.name}"\r\n'
                   f"Content-Type: application/zip\r\n\r\n".encode(),
                   zpath.read_bytes(),
+                  f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n'
+                  f"Content-Type: application/json\r\n\r\n".encode(),
+                  meta_part.encode(),
                   f"\r\n--{boundary}--\r\n".encode(),
               ])
               status, resp = call("/api/experimental/submission/upload/", body,
@@ -139,7 +147,7 @@ jobs:
               if status not in (200, 201):
                   print(f"FAIL upload {name} {ver}: {status} {resp[:300]!r}")
                   raise SystemExit(1)
-              upload_uuid = json.loads(resp)["user_media"]["uuid"]
+              upload_uuid = (json.loads(resp).get("user_media") or {}).get("uuid") or json.loads(resp).get("uuid")
 
               payload = json.dumps({
                   "author_name": NS,

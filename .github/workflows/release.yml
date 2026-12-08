@@ -23,7 +23,7 @@ jobs:
         id: pkg
         run: |
           python3 - <<'PY'
-          import os, subprocess, tomllib, zipfile, pathlib
+          import os, subprocess, tomllib, zipfile, pathlib, json
 
           def read(ref, d):
               try:
@@ -45,6 +45,7 @@ jobs:
               raise SystemExit
 
           pathlib.Path("dist").mkdir(exist_ok=True)
+          mapping = {}
           for d in mods:
               meta = read("HEAD", d)
               mid = meta.get("id", d)
@@ -53,7 +54,9 @@ jobs:
                   for p in pathlib.Path(d).rglob("*"):
                       if p.is_file() and p.suffix != ".zip":
                           z.write(p, p.relative_to(d))
+              mapping[zpath.name] = d
               print(zpath.name)
+          pathlib.Path("dist/map.json").write_text(json.dumps(mapping))
           PY
           echo "count=$(ls dist/*.zip 2>/dev/null | wc -l)" >> "$GITHUB_OUTPUT"
 
@@ -67,3 +70,90 @@ jobs:
           else
             gh release create "$TAG" dist/*.zip --title "Eclipse mods" --generate-notes
           fi
+
+      - name: Publish to Thunderstore
+        if: steps.pkg.outputs.count != '0'
+        env:
+          THUNDERSTORE_KEY: ${{ secrets.THUNDERSTORE_KEY }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib, urllib.error, urllib.request, uuid
+
+          mapping = json.loads(pathlib.Path("dist/map.json").read_text())
+
+          API = "https://thunderstore.io"
+          NS = "mallusrgreat"
+          COMMUNITY = "project-eclipse"
+          KEY = os.environ["THUNDERSTORE_KEY"]
+
+          def call(path, data=None, headers=None, method=None):
+              req = urllib.request.Request(
+                  API + path, data=data, method=method,
+                  headers={"Authorization": f"Bearer {KEY}",
+                           "User-Agent": "EclipseMods/1.0 (+https://github.com/drappula/EclipseMods)",
+                           **(headers or {})})
+              try:
+                  with urllib.request.urlopen(req) as r:
+                      return r.status, r.read()
+              except urllib.error.HTTPError as e:
+                  return e.code, e.read()
+
+          def dup(status, resp):
+              return status in (400, 409, 422) and any(
+                  w in resp.lower() for w in (b"exist", b"duplicate", b"already"))
+
+          for zpath in sorted(pathlib.Path("dist").glob("*.zip")):
+              folder = mapping[zpath.name]
+              src = pathlib.Path(folder)
+              if not all((src / f).is_file() for f in ("manifest.json", "icon.png", "README.md")):
+                  print(f"skip {folder}: needs manifest.json, icon.png, README.md")
+                  continue
+              raw_manifest = (src / "manifest.json").read_text(encoding="utf-8")
+              status, resp = call("/api/experimental/submission/validate/manifest-v1/",
+                                  json.dumps({"namespace": NS, "manifest_data": raw_manifest}).encode(),
+                                  {"Content-Type": "application/json"}, "POST")
+              if status != 200 or not json.loads(resp).get("success"):
+                  print(f"skip {folder}: invalid manifest.json ({status} {resp[:300]!r})")
+                  continue
+              meta = json.loads(raw_manifest)
+              name, ver = meta["name"], meta["version_number"]
+
+              status, _ = call(f"/api/experimental/package/{NS}/{name}/{ver}/")
+              if status == 200:
+                  print(f"skip {name} {ver}: already on Thunderstore")
+                  continue
+
+              boundary = uuid.uuid4().hex
+              body = b"".join([
+                  f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{zpath.name}"\r\n'
+                  f"Content-Type: application/zip\r\n\r\n".encode(),
+                  zpath.read_bytes(),
+                  f"\r\n--{boundary}--\r\n".encode(),
+              ])
+              status, resp = call("/api/experimental/submission/upload/", body,
+                                  {"Content-Type": f"multipart/form-data; boundary={boundary}"}, "POST")
+              if dup(status, resp):
+                  print(f"skip {name} {ver}: version already on Thunderstore")
+                  continue
+              if status not in (200, 201):
+                  print(f"FAIL upload {name} {ver}: {status} {resp[:300]!r}")
+                  raise SystemExit(1)
+              upload_uuid = json.loads(resp)["user_media"]["uuid"]
+
+              payload = json.dumps({
+                  "author_name": NS,
+                  "communities": [COMMUNITY],
+                  "has_nsfw_content": False,
+                  "upload_uuid": upload_uuid,
+              }).encode()
+              status, resp = call("/api/experimental/submission/submit/", payload,
+                                  {"Content-Type": "application/json"}, "POST")
+              if dup(status, resp):
+                  print(f"skip {name} {ver}: version already on Thunderstore")
+                  continue
+              if status not in (200, 201):
+                  print(f"FAIL submit {name} {ver}: {status} {resp[:300]!r}")
+                  raise SystemExit(1)
+              print(f"published {name} {ver} to {COMMUNITY}")
+          PY
+

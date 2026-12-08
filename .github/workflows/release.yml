@@ -147,7 +147,12 @@ jobs:
               if status not in (200, 201):
                   print(f"FAIL upload {name} {ver}: {status} {resp[:300]!r}")
                   raise SystemExit(1)
-              upload_uuid = (json.loads(resp).get("user_media") or {}).get("uuid") or json.loads(resp).get("uuid")
+              payload = json.loads(resp)
+              upload_uuid = ((payload.get("user_media") or {}).get("uuid")
+                             or payload.get("uuid") or payload.get("upload_uuid"))
+              if not upload_uuid:
+                  print(f"FAIL upload {name} {ver}: unexpected response {resp[:500]!r}")
+                  raise SystemExit(1)
 
               payload = json.dumps({
                   "author_name": NS,

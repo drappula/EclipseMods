@@ -147,27 +147,6 @@ jobs:
               if status not in (200, 201):
                   print(f"FAIL upload {name} {ver}: {status} {resp[:300]!r}")
                   raise SystemExit(1)
-              payload = json.loads(resp)
-              upload_uuid = ((payload.get("user_media") or {}).get("uuid")
-                             or payload.get("uuid") or payload.get("upload_uuid"))
-              if not upload_uuid:
-                  print(f"FAIL upload {name} {ver}: unexpected response {resp[:500]!r}")
-                  raise SystemExit(1)
-
-              payload = json.dumps({
-                  "author_name": NS,
-                  "communities": [COMMUNITY],
-                  "has_nsfw_content": False,
-                  "upload_uuid": upload_uuid,
-              }).encode()
-              status, resp = call("/api/experimental/submission/submit/", payload,
-                                  {"Content-Type": "application/json"}, "POST")
-              if dup(status, resp):
-                  print(f"skip {name} {ver}: version already on Thunderstore")
-                  continue
-              if status not in (200, 201):
-                  print(f"FAIL submit {name} {ver}: {status} {resp[:300]!r}")
-                  raise SystemExit(1)
               print(f"published {name} {ver} to {COMMUNITY}")
           PY
 

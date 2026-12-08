@@ -1,0 +1,11 @@
+schema = 1
+id = "nya_ichi_ni_san"
+name = "Nya"
+version = "1.0.0"
+authors = ["mallusrgreat"]
+entrypoint = "scripts/main.lua"
+save_binding = "none"
+
+[[dependencies]]
+id = "core"
+version = ">=2.0 <3.0"

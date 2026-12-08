@@ -1,0 +1,71 @@
+name: Release mods
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Package updated mods
+        id: pkg
+        run: |
+          python3 - <<'PY'
+          import os, subprocess, tomllib, zipfile, pathlib
+
+          def read(ref, d):
+              try:
+                  raw = subprocess.check_output(
+                      ["git", "show", f"{ref}:{d}/mod.toml"], text=True, stderr=subprocess.DEVNULL)
+              except subprocess.CalledProcessError:
+                  return None
+              return tomllib.loads(raw)
+
+          force = os.environ.get("GITHUB_EVENT_NAME") == "workflow_dispatch"
+          pathlib.Path("dist").mkdir(exist_ok=True)
+          lines = []
+          for d in sorted(os.listdir(".")):
+              if not os.path.isfile(os.path.join(d, "mod.toml")):
+                  continue
+              new = read("HEAD", d)
+              if new is None:
+                  continue
+              old = None if force else read("HEAD^", d)
+              if (old or {}).get("version") == new["version"]:
+                  continue
+              mid = new.get("id", d)
+              tag = f"{mid}-v{new['version']}"
+              out = pathlib.Path("dist") / f"{mid}-v{new['version']}.zip"
+              with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+                  for p in pathlib.Path(d).rglob("*"):
+                      if p.is_file() and p.suffix != ".zip":
+                          z.write(p, p.relative_to(d))
+              lines.append(f"{tag}\t{out}\t{new.get('name', mid)}")
+
+          pathlib.Path("dist/releases.txt").write_text("\n".join(lines) + "\n")
+          print("\n".join(lines) or "no version changes")
+          PY
+          echo "count=$(grep -c . dist/releases.txt || true)" >> "$GITHUB_OUTPUT"
+
+      - name: Publish releases
+        if: steps.pkg.outputs.count != '0'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          while IFS=$'\t' read -r tag file name; do
+            [ -z "$tag" ] && continue
+            if gh release view "$tag" >/dev/null 2>&1; then
+              gh release upload "$tag" "$file" --clobber
+            else
+              gh release create "$tag" "$file" --title "$name $tag" --generate-notes
+            fi
+          done < dist/releases.txt

@@ -1,0 +1,10 @@
+group.nya = "Nya"
+
+setting.volume.label = "Victory Audio Volume"
+setting.volume.description = "Volume of the victory audio played after winning a fight."
+setting.volume.v0 = "0% (Muted)"
+setting.volume.v20 = "20%"
+setting.volume.v40 = "40%"
+setting.volume.v60 = "60%"
+setting.volume.v80 = "80%"
+setting.volume.v100 = "100%"

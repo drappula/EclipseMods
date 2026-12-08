@@ -1,0 +1,11 @@
+title = "Carl Johnson"
+fighter = "Carl Johnson"
+hud_name = "CARL JOHNSON"
+
+group.cj = "Carl Johnson"
+setting.hurt_trigger.label = "CJ Hurt Sound Trigger"
+setting.hurt_trigger.description = "Choose when CJ plays a hurt sound upon taking an unblocked hit."
+setting.hurt_trigger.crit_or_head = "Critical or Head Hits"
+setting.hurt_trigger.all_hits = "All Hits"
+setting.hurt_trigger.none = "Off (No Hurt Sounds)"
+setting.voice_volume.label = "CJ Voice Volume"

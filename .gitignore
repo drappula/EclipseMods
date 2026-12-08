@@ -1,0 +1,16 @@
+# ignore every top-level entry, then whitelist only my own mods
+/*
+!/.gitignore
+!/.gitattributes
+!/.github/
+!/.github/**
+!/README.md
+
+!/carl_johnson/
+!/hit_rumble/
+!/nya_ichi_ni_san/
+!/tung_tung_tung_sahur/
+
+# never commit build output
+*.zip
+*.dll

@@ -77,7 +77,7 @@ jobs:
           THUNDERSTORE_KEY: ${{ secrets.THUNDERSTORE_KEY }}
         run: |
           python3 - <<'PY'
-          import json, os, pathlib, urllib.error, urllib.request, uuid
+          import base64, json, os, pathlib, urllib.error, urllib.request, uuid
 
           mapping = json.loads(pathlib.Path("dist/map.json").read_text())
 
@@ -110,7 +110,8 @@ jobs:
                   continue
               raw_manifest = (src / "manifest.json").read_text(encoding="utf-8")
               status, resp = call("/api/experimental/submission/validate/manifest-v1/",
-                                  json.dumps({"namespace": NS, "manifest_data": raw_manifest}).encode(),
+                                  json.dumps({"namespace": NS,
+                                              "manifest_data": base64.b64encode(raw_manifest.encode()).decode()}).encode(),
                                   {"Content-Type": "application/json"}, "POST")
               if status != 200 or not json.loads(resp).get("success"):
                   print(f"skip {folder}: invalid manifest.json ({status} {resp[:300]!r})")

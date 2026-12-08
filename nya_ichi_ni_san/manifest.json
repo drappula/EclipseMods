@@ -1,7 +1,8 @@
 {
     "name": "Nya_Ichi_Ni_San",
-    "version_number": "1.1.2",
+    "version_number": "1.0.0",
     "website_url": "",
     "description": "Play the Nya! Ichi Ni San song whenever you win a game",
     "dependencies": []
 }
+

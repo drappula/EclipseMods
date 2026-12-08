@@ -1,7 +1,8 @@
 {
     "name": "Hit_Rumble",
-    "version_number": "1.1.2",
+    "version_number": "1.0.0",
     "website_url": "",
     "description": "Vibrate your controller on hits",
     "dependencies": []
 }
+

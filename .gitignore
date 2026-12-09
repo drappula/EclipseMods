@@ -10,6 +10,7 @@
 !/hit_rumble/
 !/nya_ichi_ni_san/
 !/tung_tung_tung_sahur/
+!/reset_avatar/
 
 # never commit build output
 *.zip

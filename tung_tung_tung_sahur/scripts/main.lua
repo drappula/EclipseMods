@@ -3,25 +3,23 @@ local sf2 = require("sf2")
 require("character")
 
 sf2.assets.replace {
-    target = "core:ui/users/avatar_masked",
+    target = "core:ui/users/avatar_hero",
     replacement = sf2.assets.sprite("sprites/sahur_portrait"),
 }
 
-local sahur_character = sf2.mod.id .. ":warriors/authored_character"
-local sahur_name = sf2.text.get(sf2.mod.id .. ":localization/fighter")
-local avatar_applied = false
-
-sf2.story.on("scene_enter", function(event)
-    if not event or event.scene == "fight" then return end
-    if sf2.profile.character() == sahur_character then
-        if avatar_applied then return end
-        avatar_applied = true
-        sf2.profile.set_avatar { avatar = "avatar_masked", name = sahur_name }
-    elseif avatar_applied then
-        avatar_applied = false
-        sf2.profile.set_avatar { avatar = "avatar_hero" }
+if sf2.text and sf2.text.patch and sf2.text.languages and sf2.text.read then
+    local sahur_name_handle = sf2.text.get(sf2.mod.id .. ":localization/fighter")
+    local sahur_name = sf2.text.read(sahur_name_handle) or sf2.text.read(sahur_name_handle, "eng")
+    if type(sahur_name) == "string" and sahur_name ~= "" then
+        for _, language in ipairs(sf2.text.languages()) do
+            sf2.text.patch {
+                target = "core:localization/NAME_SHADOW",
+                language = language,
+                value = sahur_name,
+            }
+        end
     end
-end)
+end
 
 sf2.log.info("Tung Tung Tung Sahur " .. sf2.mod.version .. " loaded")
 return {}

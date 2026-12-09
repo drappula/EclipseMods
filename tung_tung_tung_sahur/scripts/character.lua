@@ -31,4 +31,33 @@ sf2.battles.register {
         }},
     }},
 }
+
+local walk_start_stance = sf2.moves.register {
+    id = "walk_start_stance",
+    animation = sf2.assets.binary("animations/walk_intro"),
+    inherit = { "StageStance", "Stance" },
+    events = { { round_stage = "start_stance" } },
+    ends_stage = true,
+    face = "enemy",
+    last_sample = 167,
+    frames_per_sample = 1,
+    priority = 200,
+    no_wall_repulsion = true,
+    align = {
+        axes = { "x", "z" },
+        pivot = { node = "right_heel" },
+        position = { pivot = "self", x = -499 },
+    },
+    when = {
+        player_number = 1,
+        stage = "start_stance",
+    },
+    only_for = {
+        screen = "fight",
+        rig = "Skeleton",
+    },
+    windows = {
+        uninterruptible = true,
+    },
+}
 return {}

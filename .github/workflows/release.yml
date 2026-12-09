@@ -67,6 +67,20 @@ jobs:
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.zip --clobber
+            python3 - <<'PY'
+          import json, os, pathlib, subprocess
+
+          tag = os.environ["TAG"]
+          current = {p.name for p in pathlib.Path("dist").glob("*.zip")}
+          assets = json.loads(subprocess.check_output(
+              ["gh", "release", "view", tag, "--json", "assets"], text=True))["assets"]
+          for asset in assets:
+              name = asset["name"]
+              if name.endswith(".zip") and name not in current:
+                  print(f"deleting stale release asset {name}")
+                  subprocess.run(
+                      ["gh", "release", "delete-asset", tag, name, "--yes"], check=True)
+          PY
           else
             gh release create "$TAG" dist/*.zip --title "Eclipse mods" --generate-notes
           fi

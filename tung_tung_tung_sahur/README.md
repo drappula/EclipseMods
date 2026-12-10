@@ -7,4 +7,4 @@ In an effort to recreate this meme:
 Enable it through Project Eclipse Main Menu -> Mods -> Characters -> Tung Tung Tung Sahur
 
 What it looks like in-game:
-<img src="https://files.catbox.moe/4op2xe.png" alt="Tung Tung versus Needle, in-game screenshot" />
+<img src="https://cdn.discordapp.com/attachments/1546602871519191082/1580216398003703898/gif_final.gif?ex=6b1b5374&is=6b1a01f4&hm=9bef87c48e25d2726a74505dc88afa433cf79d85d606008df3bff7b6caa59170&" alt="Tung Tung versus Needle, in-game screenshot" />

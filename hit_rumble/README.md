@@ -2,6 +2,8 @@
 
 Adds controller rumbling/vibration whenever you or your opponent gets hit.
 
+Russian translation by goldenfrog_2577 on Discord.
+
 ### Configurable Options
 
 - Rumble for player hit (hits to the player): none / critical & head hits / all hits

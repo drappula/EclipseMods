@@ -91,7 +91,7 @@ jobs:
           THUNDERSTORE_KEY: ${{ secrets.THUNDERSTORE_KEY }}
         run: |
           python3 - <<'PY'
-          import base64, json, os, pathlib, urllib.error, urllib.request, uuid
+          import base64, hashlib, json, os, pathlib, urllib.error, urllib.request, uuid
 
           mapping = json.loads(pathlib.Path("dist/map.json").read_text())
 
@@ -99,6 +99,10 @@ jobs:
           NS = "mallusrgreat"
           COMMUNITY = "project-eclipse"
           KEY = os.environ["THUNDERSTORE_KEY"]
+          # The legacy upload endpoint rejects large bodies with 413
+          # (observed with a 22 MiB zip); oversized mods use the chunked
+          # usermedia upload instead, and are skipped if that fails.
+          LEGACY_MAX_BYTES = 20 * 1024 * 1024
 
           def call(path, data=None, headers=None, method=None):
               req = urllib.request.Request(
@@ -115,6 +119,38 @@ jobs:
           def dup(status, resp):
               return status in (400, 409, 422) and any(
                   w in resp.lower() for w in (b"exist", b"duplicate", b"already"))
+
+          def upload_chunked(zpath, meta_part):
+              # Chunked upload via presigned parts (usermedia), then submit
+              # by uuid. Returns (status, resp) of the failing/succeeding call.
+              status, resp = call("/api/experimental/usermedia/initiate-upload/",
+                                  json.dumps({"filename": zpath.name,
+                                              "file_size_bytes": zpath.stat().st_size}).encode(),
+                                  {"Content-Type": "application/json"}, "POST")
+              if status not in (200, 201):
+                  return status, resp
+              info = json.loads(resp)
+              upload_uuid = info["user_media"]["uuid"]
+              parts = []
+              with zpath.open("rb") as fh:
+                  for part in info["upload_urls"]:
+                      fh.seek(part["offset"])
+                      chunk = fh.read(part["length"])
+                      req = urllib.request.Request(
+                          part["url"], data=chunk, method="PUT",
+                          headers={"Content-MD5": base64.b64encode(
+                              hashlib.md5(chunk).digest()).decode()})
+                      with urllib.request.urlopen(req) as r:
+                          parts.append({"ETag": r.headers.get("ETag"),
+                                        "PartNumber": part["part_number"]})
+              status, resp = call(f"/api/experimental/usermedia/{upload_uuid}/finish-upload/",
+                                  json.dumps({"parts": parts}).encode(),
+                                  {"Content-Type": "application/json"}, "POST")
+              if status not in (200, 201):
+                  return status, resp
+              return call("/api/experimental/submission/submit/",
+                          json.dumps({**meta_part, "upload_uuid": upload_uuid}).encode(),
+                          {"Content-Type": "application/json"}, "POST")
 
           for zpath in sorted(pathlib.Path("dist").glob("*.zip")):
               folder = mapping[zpath.name]
@@ -141,24 +177,45 @@ jobs:
                   print(f"skip {name} {ver}: already on Thunderstore")
                   continue
 
-              boundary = uuid.uuid4().hex
-              meta_part = json.dumps({"author_name": NS, "communities": [COMMUNITY],
-                                      "has_nsfw_content": False})
-              body = b"".join([
-                  f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{zpath.name}"\r\n'
-                  f"Content-Type: application/zip\r\n\r\n".encode(),
-                  zpath.read_bytes(),
-                  f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n'
-                  f"Content-Type: application/json\r\n\r\n".encode(),
-                  meta_part.encode(),
-                  f"\r\n--{boundary}--\r\n".encode(),
-              ])
-              status, resp = call("/api/experimental/submission/upload/", body,
-                                  {"Content-Type": f"multipart/form-data; boundary={boundary}"}, "POST")
+              meta_part = {"author_name": NS, "communities": [COMMUNITY],
+                           "has_nsfw_content": False}
+              size = zpath.stat().st_size
+              via_chunked = size > LEGACY_MAX_BYTES
+              status, resp = None, b""
+              if via_chunked:
+                  try:
+                      status, resp = upload_chunked(zpath, meta_part)
+                  except Exception as e:
+                      print(f"skip {name} {ver}: chunked upload failed ({e!r})")
+                      continue
+              else:
+                  boundary = uuid.uuid4().hex
+                  body = b"".join([
+                      f'--{boundary}\r\nContent-Disposition: form-data; name="file"; filename="{zpath.name}"\r\n'
+                      f"Content-Type: application/zip\r\n\r\n".encode(),
+                      zpath.read_bytes(),
+                      f'\r\n--{boundary}\r\nContent-Disposition: form-data; name="metadata"\r\n'
+                      f"Content-Type: application/json\r\n\r\n".encode(),
+                      json.dumps(meta_part).encode(),
+                      f"\r\n--{boundary}--\r\n".encode(),
+                  ])
+                  status, resp = call("/api/experimental/submission/upload/", body,
+                                      {"Content-Type": f"multipart/form-data; boundary={boundary}"}, "POST")
+                  if status == 413:
+                      via_chunked = True
+                      try:
+                          status, resp = upload_chunked(zpath, meta_part)
+                      except Exception as e:
+                          print(f"skip {name} {ver}: too large for Thunderstore "
+                                f"({size / 1024 / 1024:.1f} MiB); chunked upload failed ({e!r})")
+                          continue
               if dup(status, resp):
                   print(f"skip {name} {ver}: version already on Thunderstore")
                   continue
               if status not in (200, 201):
+                  if via_chunked:
+                      print(f"skip {name} {ver}: chunked upload failed ({status} {resp[:300]!r})")
+                      continue
                   print(f"FAIL upload {name} {ver}: {status} {resp[:300]!r}")
                   raise SystemExit(1)
               print(f"published {name} {ver} to {COMMUNITY}")

@@ -1,7 +1,7 @@
 schema = 1
 id = "hit_rumble"
 name = "Hit Rumble"
-version = "1.0.0"
+version = "1.0.1"
 authors = ["mallusrgreat"]
 entrypoint = "scripts/main.lua"
 save_binding = "none"

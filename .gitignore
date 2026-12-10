@@ -11,6 +11,7 @@
 !/nya_ichi_ni_san/
 !/tung_tung_tung_sahur/
 !/reset_avatar/
+!/any_dojo/
 
 # never commit build output
 *.zip

@@ -33,12 +33,17 @@ local function current_volume()
 end
 
 local victory_voice = nil
+local game_sounds_muted = false
 
 local function stop_victory()
     if victory_voice and sf2.audio.is_playing(victory_voice) then
         sf2.audio.stop(victory_voice)
     end
     victory_voice = nil
+    if game_sounds_muted then
+        sf2.audio.set_game_volume { sounds = 1, music = 1 }
+        game_sounds_muted = false
+    end
 end
 
 local behavior = {
@@ -55,6 +60,10 @@ local behavior = {
                     loop = true,
                     clock = "real",
                 })
+                if victory_voice then
+                    sf2.audio.set_game_volume { sounds = 0, music = 0 }
+                    game_sounds_muted = true
+                end
             end
         end
     end,

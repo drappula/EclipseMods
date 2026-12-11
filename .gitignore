@@ -13,6 +13,7 @@
 !/reset_avatar/
 !/any_dojo/
 !/goku/
+!/itu_sf4/
 
 # never commit build output
 *.zip

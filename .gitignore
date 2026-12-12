@@ -14,6 +14,7 @@
 !/any_dojo/
 !/goku/
 !/itu_sf4/
+!/senseis_story_tweaks/
 
 # never commit build output
 *.zip
